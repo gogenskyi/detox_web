@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Спокійний YouTube (без Shorts)
 // @namespace    local.youtube.clean
-// @version      1.7
+// @version      1.8
 // @description  Прибирає Shorts і зайві елементи на десктопному YouTube
 // @match        https://www.youtube.com/*
 // @run-at       document-start
@@ -22,6 +22,8 @@
         noComments: false,  // comments section
         noThumbnails: true, // video thumbnails
         noSkeleton: true,   // gray placeholders while loading
+        simpleChannel: true, // calmer channel pages
+        perShelf: 4,        // videos shown in each channel shelf
         columns: 1,         // videos per row on the home page (1 = list)
         listWidth: 900,     // list width, px
         topPadding: 24      // gap below the top bar, px
@@ -42,7 +44,7 @@
             `grid-shelf-view-model:has(${SHORT})`,
             'ytd-guide-entry-renderer:has(a[title*="Shorts"])',
             'ytd-mini-guide-entry-renderer[aria-label*="Shorts"]',
-            'yt-tab-shape[tab-title="Shorts"]'
+            'yt-tab-shape[tab-title*="Shorts"]'
         ],
         noChips: [
             'ytd-rich-grid-renderer > #header',
@@ -134,6 +136,40 @@
       ytd-continuation-item-renderer { display: block; min-height: 48px; }`;
     }
 
+    if (CONFIG.simpleChannel) {
+        const PAGE = 'ytd-browse[page-subtype="channels"]';
+        css += `
+      ${PAGE} yt-image-banner-view-model,
+      ${PAGE} yt-description-preview-view-model,
+      ${PAGE} yt-attribution-view-model,
+      ${PAGE} ytd-item-section-renderer:has(ytd-channel-video-player-renderer),
+      ${PAGE} ytd-shelf-renderer #subtitle,
+      ${PAGE} yt-horizontal-list-renderer #left-arrow,
+      ${PAGE} yt-horizontal-list-renderer #right-arrow,
+      ${PAGE} .ytContentMetadataViewModelMetadataRow:has(a[href^="/@"]),
+      ${PAGE} yt-horizontal-list-renderer #items > :nth-child(n+${CONFIG.perShelf + 1}) {
+        display: none !important;
+      }
+      ${PAGE} ytd-item-section-renderer {
+        width: 100% !important;
+        max-width: ${CONFIG.listWidth}px !important;
+        margin: 0 auto !important;
+      }
+      ${PAGE} yt-horizontal-list-renderer #items {
+        display: flex !important;
+        flex-direction: column !important;
+        transform: none !important;
+        height: auto !important;
+      }
+      ${PAGE} yt-horizontal-list-renderer #items > * {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 10px 0 !important;
+        border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+      }`;
+    }
+
     if (CONFIG.minimal) {
         css += `
       ytd-search ytd-two-column-search-results-renderer #primary {
@@ -217,6 +253,13 @@
         new MutationObserver(addMenu)
             .observe(document.documentElement, { childList: true, subtree: true });
         document.addEventListener('yt-navigate-finish', mark);
+    }
+
+    // The hidden channel trailer must not keep playing in the background
+    if (CONFIG.simpleChannel) {
+        document.addEventListener('play', e => {
+            if (e.target.closest?.('ytd-channel-video-player-renderer')) e.target.pause();
+        }, true);
     }
 
     // If a Short is opened anyway, show it in the regular player
